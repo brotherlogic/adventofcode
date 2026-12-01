@@ -7,8 +7,7 @@ import (
 	pb "github.com/brotherlogic/adventofcode/proto"
 )
 
-func TestDay1Part1(t *testing.T) {
-	data := `57
+const day1SampleData = `57
 57
 55
 57
@@ -30,18 +29,35 @@ func TestDay1Part1(t *testing.T) {
 43
 76`
 
+func TestDay1Part1(t *testing.T) {
 	server := &Server{}
 	resp, err := server.Solve(context.Background(), &pb.SolveRequest{
 		Year: 2026,
 		Day:  1,
 		Part: 1,
-		Data: data,
+		Data: day1SampleData,
 	})
 	if err != nil {
 		t.Fatalf("Unable to solve: %v", err)
 	}
 	if resp.GetBigAnswer() != 186276 {
 		t.Fatalf("Expected 186276, got: %v", resp.GetBigAnswer())
+	}
+}
+
+func TestDay1Part2(t *testing.T) {
+	server := &Server{}
+	resp, err := server.Solve(context.Background(), &pb.SolveRequest{
+		Year: 2026,
+		Day:  1,
+		Part: 2,
+		Data: day1SampleData,
+	})
+	if err != nil {
+		t.Fatalf("Unable to solve: %v", err)
+	}
+	if resp.GetBigAnswer() != 193050 {
+		t.Fatalf("Expected 193050, got: %v", resp.GetBigAnswer())
 	}
 }
 
