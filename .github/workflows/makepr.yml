@@ -1,13 +1,62 @@
-name: Create production promotion pull request
+name: Auto Create PR
+
 on:
   push:
+    branches-ignore:
+      - main
+
 jobs:
- pull-request:
+  create-pr:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
-    - uses: actions/checkout@v2
-    - name: pull-request
-      uses: repo-sync/pull-request@v2
-      with:
-        destination_branch: "main"
-        github_token: ${{ secrets.PERSONAL_TOKEN }}
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create Pull Request
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "AUTOMATION_TOKEN secret is not set." >&2
+            exit 1
+          fi
+
+          COMMITS_AHEAD=$(git rev-list --count origin/main..HEAD)
+          if [ "$COMMITS_AHEAD" -eq 0 ]; then
+            echo "No commits ahead of main; skipping PR creation."
+            exit 0
+          fi
+
+          PR_EXISTS=$(gh pr list --head "$BRANCH_NAME" --state open --json number --jq length)
+          if [ "$PR_EXISTS" -eq 0 ]; then
+            PR_TITLE=$(printf '%s\n' "$COMMIT_MSG" | head -n 1)
+            if [ -z "$PR_TITLE" ]; then
+              PR_TITLE="$BRANCH_NAME"
+            fi
+
+            PR_BODY=$(printf '%s\n' "$COMMIT_MSG" | tail -n +2 | sed '/./,$!d')
+            if [ -z "$PR_BODY" ]; then
+              PR_BODY="Automated PR created from branch $BRANCH_NAME"
+            fi
+
+            if ! gh pr create \
+              --base main \
+              --head "$BRANCH_NAME" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"; then
+              if [ "$(gh pr list --head "$BRANCH_NAME" --state open --json number --jq length)" -gt 0 ]; then
+                echo "PR already exists for branch $BRANCH_NAME"
+              else
+                exit 1
+              fi
+            fi
+          else
+            echo "PR already exists for branch $BRANCH_NAME"
+          fi
