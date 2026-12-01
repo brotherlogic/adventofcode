@@ -62,7 +62,7 @@ func (s *Server) heartbeat(ctx context.Context) error {
 	log.Printf("Registering with %v", s.startup)
 	_, err = client.Register(ctx, &pb.RegisterRequest{
 		Year:        2026,
-		Callback:    "adventofcode-solver-2026.adventofcode:8080",
+		Callback:    "solver-2026.adventofcode:8080",
 		StartupTime: s.startup,
 	})
 	return err
