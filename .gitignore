@@ -2,3 +2,9 @@ adventofcode
 client/client
 client/*.txt
 finder/finder
+*~
+*#
+.test*
+vendor/
+.antigravitycli
+.devcontainer/.env.auth
