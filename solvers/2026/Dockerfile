@@ -1,24 +1,28 @@
-FROM erlang:27 AS build
+# syntax=docker/dockerfile:1
 
-WORKDIR /app
+FROM golang:1.25.4 AS build
 
-COPY rebar.config .
-COPY rebar.lock .
+WORKDIR $GOPATH/src/github.com/brotherlogic/adventofcode
 
-RUN rebar3 get-deps
+COPY go.mod ./
+COPY go.sum ./
 
-COPY . .
+RUN go mod download
 
-RUN rebar3 compile
+COPY *.go ./
 
-RUN rebar3 as prod release
+RUN CGO_ENABLED=0 go build -o /solver
 
-FROM erlang:27-slim
+##
+## Deploy
+##
+FROM ubuntu:22.04 AS final_image
 
-WORKDIR /app
+WORKDIR /
 
-COPY --from=build /app/_build/prod/rel/advent_2026 /app/advent_2026
+COPY --from=build /solver /solver
 
 EXPOSE 8080
+EXPOSE 8081
 
-CMD ["/app/advent_2026/bin/advent_2026", "foreground"]
+ENTRYPOINT ["/solver"]

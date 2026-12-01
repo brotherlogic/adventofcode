@@ -1,0 +1,20 @@
+name: Test 2026
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+jobs:
+    run-2026-tests:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - name: Set up Go
+              uses: actions/setup-go@v5
+              with:
+                  go-version: "1.25.4"
+            - name: Run tests
+              working-directory: ./solvers/2026
+              run: go test ./...
