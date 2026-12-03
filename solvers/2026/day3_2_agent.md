@@ -15,8 +15,8 @@
       - Compute the other two corners using `(+dc, -dr)`:
         - `(r3, c3) = (r1 + dc, c1 - dr)`
         - `(r4, c4) = (r2 + dc, c2 - dr)`
-      - If both `(r3, c3)` and `(r4, c4)` are within the grid bounds (`0 <= r < numRows && 0 <= c < numCols`) and both contain a tree (`grid[r3][c3] == 1 && grid[r4][c4] == 1`), increment `count` (`int64`) directly (no deduplication or division).
-- **Output:** Return `count` in `pb.SolveResponse.BigAnswer` (`int64`).
+      - If both `(r3, c3)` and `(r4, c4)` are within the grid bounds (`0 <= r < numRows && 0 <= c < numCols`) and both contain a tree (`grid[r3][c3] == 1 && grid[r4][c4] == 1`), increment `count` (`int64`).
+- **Output:** Because each valid square is matched twice in scan order, return `count / 2` in `pb.SolveResponse.BigAnswer` (`int64`).
 
 ## Test Cases (`day3_2.md`)
 - Intro example (5x5 single rotated square) -> `1`

@@ -123,7 +123,7 @@ func countRotatedTreeSquares(grid [][]int) int64 {
 		}
 	}
 
-	return count
+	return count / 2
 }
 
 func (s *Server) Day3Part2(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
