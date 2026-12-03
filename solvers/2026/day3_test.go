@@ -150,3 +150,81 @@ func TestDay3Part1NonRectangular(t *testing.T) {
 		t.Fatalf("Expected error for non-rectangular grid, got nil")
 	}
 }
+
+func TestDay3Part2(t *testing.T) {
+	tests := []struct {
+		name     string
+		data     string
+		expected int64
+	}{
+		{
+			name: "example_rotated",
+			data: `.#...
+....#
+.....
+#....
+...#.`,
+			expected: 1,
+		},
+		{
+			name: "case1_lattice",
+			data: `#..#..#
+.......
+.......
+#..#..#
+.......
+.......
+#..#..#`,
+			expected: 6,
+		},
+		{
+			name: "case2_rotated_lattice",
+			data: `..#....
+....#..
+.#....#
+...#...
+#....#.
+..#....
+....#..`,
+			expected: 6,
+		},
+		{
+			name: "case3_dense_grid",
+			data: `#.###
+.##.#
+##.##
+.#.#.
+.##.#`,
+			expected: 5,
+		},
+		{
+			name: "case4_all_trees",
+			data: `#######
+#######
+#######
+#######
+#######
+#######
+#######`,
+			expected: 196,
+		},
+	}
+
+	server := &Server{}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := server.Solve(context.Background(), &pb.SolveRequest{
+				Year: 2026,
+				Day:  3,
+				Part: 2,
+				Data: tc.data,
+			})
+			if err != nil {
+				t.Fatalf("Unable to solve: %v", err)
+			}
+			if resp.GetBigAnswer() != tc.expected {
+				t.Fatalf("Expected %d, got: %v", tc.expected, resp.GetBigAnswer())
+			}
+		})
+	}
+}
