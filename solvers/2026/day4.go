@@ -98,3 +98,16 @@ func (s *Server) Day4Part1(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 
 	return &pb.SolveResponse{BigAnswer: total}, nil
 }
+
+func (s *Server) Day4Part2(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
+	barcodes, err := parseBarcodes(req.GetData())
+	if err != nil {
+		return nil, err
+	}
+	if len(barcodes) == 0 {
+		return &pb.SolveResponse{BigAnswer: 0}, nil
+	}
+
+	compacted := strings.Join(barcodes, "")
+	return &pb.SolveResponse{BigAnswer: int64(shortestRepeatingPatternLength(compacted))}, nil
+}
