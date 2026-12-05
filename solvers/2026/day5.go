@@ -173,3 +173,56 @@ func (s *Server) Day5Part1(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 
 	return &pb.SolveResponse{BigAnswer: total}, nil
 }
+
+func reachableValuesDFS(buttons []microwaveButton, maxVal int64) (map[int64]bool, error) {
+	seen := map[int64]bool{0: true}
+
+	var dfs func(cur int64) error
+	dfs = func(cur int64) error {
+		for _, btn := range buttons {
+			nextVal, err := btn.apply(cur)
+			if err != nil {
+				return err
+			}
+			if nextVal > maxVal {
+				continue
+			}
+			if !seen[nextVal] {
+				seen[nextVal] = true
+				if err := dfs(nextVal); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+
+	if err := dfs(0); err != nil {
+		return nil, err
+	}
+
+	return seen, nil
+}
+
+// Day5Part2 computes the sum of unique values up to 4 digits reachable with unlimited microwave button presses.
+func (s *Server) Day5Part2(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
+	buttons, err := parseButtons(req.GetData())
+	if err != nil {
+		return nil, err
+	}
+	if len(buttons) == 0 {
+		return &pb.SolveResponse{BigAnswer: 0}, nil
+	}
+
+	seen, err := reachableValuesDFS(buttons, 9999)
+	if err != nil {
+		return nil, err
+	}
+
+	var total int64
+	for val := range seen {
+		total += val
+	}
+
+	return &pb.SolveResponse{BigAnswer: total}, nil
+}
