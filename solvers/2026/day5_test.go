@@ -107,3 +107,85 @@ func TestDay5Part1InvalidInput(t *testing.T) {
 		})
 	}
 }
+
+func TestDay5Part2(t *testing.T) {
+	tests := []struct {
+		name     string
+		data     string
+		expected int64
+	}{
+		{
+			name:     "sample",
+			data:     "[9] [*9] [/2] [1->9] [oct] [bksp]",
+			expected: 35332647,
+		},
+		{
+			name:     "four_digit_limit",
+			data:     "[9]",
+			expected: 11106,
+		},
+		{
+			name:     "empty_input",
+			data:     "  \n\t \n",
+			expected: 0,
+		},
+		{
+			name: "multiline_whitespace",
+			data: `
+[9]   [*9]
+[/2] [1->9]
+	[oct] [bksp]
+`,
+			expected: 35332647,
+		},
+	}
+
+	server := &Server{}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := server.Solve(context.Background(), &pb.SolveRequest{
+				Year: 2026,
+				Day:  5,
+				Part: 2,
+				Data: tc.data,
+			})
+			if err != nil {
+				t.Fatalf("Unable to solve: %v", err)
+			}
+			if resp.GetBigAnswer() != tc.expected {
+				t.Fatalf("Expected %d, got: %v", tc.expected, resp.GetBigAnswer())
+			}
+		})
+	}
+}
+
+func TestDay5Part2InvalidInput(t *testing.T) {
+	invalidInputs := []string{
+		"9",
+		"[]",
+		"[foo]",
+		"[/0]",
+		"[*]",
+		"[1->]",
+		"[->2]",
+		"[1->2->3]",
+		"[-5]",
+		"[+5]",
+		"[9",
+	}
+
+	server := &Server{}
+	for _, data := range invalidInputs {
+		t.Run(data, func(t *testing.T) {
+			_, err := server.Solve(context.Background(), &pb.SolveRequest{
+				Year: 2026,
+				Day:  5,
+				Part: 2,
+				Data: data,
+			})
+			if err == nil {
+				t.Fatalf("Expected error for invalid input %q, got nil", data)
+			}
+		})
+	}
+}
