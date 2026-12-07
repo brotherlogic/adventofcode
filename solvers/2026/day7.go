@@ -20,6 +20,7 @@ const (
 	day7RuleAt day7RuleKind = iota
 	day7RuleRelative
 	day7RuleBetween
+	day7RuleBetweenInverse
 )
 
 type day7Rule struct {
@@ -56,27 +57,27 @@ func parseDay7Instructions(data string) (map[string][]day7Rule, error) {
 		fields := strings.Fields(line)
 		name := fields[0]
 
-		var rule day7Rule
 		switch {
 		case len(fields) == 4 && fields[1] == "is" && fields[2] == "at":
 			x, y, err := parseDay7Coord(fields[3])
 			if err != nil {
 				return nil, fmt.Errorf("line %q: %w", line, err)
 			}
-			rule = day7Rule{kind: day7RuleAt, x: x, y: y}
+			rules[name] = append(rules[name], day7Rule{kind: day7RuleAt, x: x, y: y})
 		case len(fields) == 5 && fields[1] == "is" && fields[3] == "from":
 			dx, dy, err := parseDay7Coord(fields[2])
 			if err != nil {
 				return nil, fmt.Errorf("line %q: %w", line, err)
 			}
-			rule = day7Rule{kind: day7RuleRelative, x: dx, y: dy, ref1: fields[4]}
+			rules[name] = append(rules[name], day7Rule{kind: day7RuleRelative, x: dx, y: dy, ref1: fields[4]})
+			rules[fields[4]] = append(rules[fields[4]], day7Rule{kind: day7RuleRelative, x: -dx, y: -dy, ref1: name})
 		case len(fields) == 6 && fields[1] == "is" && fields[2] == "between" && fields[4] == "and":
-			rule = day7Rule{kind: day7RuleBetween, ref1: fields[3], ref2: fields[5]}
+			rules[name] = append(rules[name], day7Rule{kind: day7RuleBetween, ref1: fields[3], ref2: fields[5]})
+			rules[fields[3]] = append(rules[fields[3]], day7Rule{kind: day7RuleBetweenInverse, ref1: name, ref2: fields[5]})
+			rules[fields[5]] = append(rules[fields[5]], day7Rule{kind: day7RuleBetweenInverse, ref1: name, ref2: fields[3]})
 		default:
 			return nil, fmt.Errorf("malformed instruction line %q", line)
 		}
-
-		rules[name] = append(rules[name], rule)
 	}
 
 	if len(rules) == 0 {
@@ -92,7 +93,7 @@ func isDay7RuleReady(rule day7Rule, resolved map[string]day7Point) bool {
 	case day7RuleRelative:
 		_, ok := resolved[rule.ref1]
 		return ok
-	case day7RuleBetween:
+	case day7RuleBetween, day7RuleBetweenInverse:
 		_, ok1 := resolved[rule.ref1]
 		_, ok2 := resolved[rule.ref2]
 		return ok1 && ok2
@@ -159,6 +160,16 @@ func solveDay7Target(data, target string) (*pb.SolveResponse, error) {
 				return day7Point{}, err
 			}
 			pt = day7Point{x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2}
+		case day7RuleBetweenInverse:
+			mid, err := resolve(rule.ref1)
+			if err != nil {
+				return day7Point{}, err
+			}
+			other, err := resolve(rule.ref2)
+			if err != nil {
+				return day7Point{}, err
+			}
+			pt = day7Point{x: 2*mid.x - other.x, y: 2*mid.y - other.y}
 		}
 
 		resolved[name] = pt
