@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 
@@ -44,8 +45,8 @@ func parseDay7Coord(raw string) (int64, int64, error) {
 	return x, y, nil
 }
 
-func parseDay7Instructions(data string) (map[string]day7Rule, error) {
-	rules := make(map[string]day7Rule)
+func parseDay7Instructions(data string) (map[string][]day7Rule, error) {
+	rules := make(map[string][]day7Rule)
 	for _, rawLine := range strings.Split(data, "\n") {
 		line := strings.TrimSpace(rawLine)
 		if line == "" {
@@ -75,16 +76,41 @@ func parseDay7Instructions(data string) (map[string]day7Rule, error) {
 			return nil, fmt.Errorf("malformed instruction line %q", line)
 		}
 
-		if _, exists := rules[name]; exists {
-			return nil, fmt.Errorf("duplicate definition for location %q", name)
-		}
-		rules[name] = rule
+		rules[name] = append(rules[name], rule)
 	}
 
 	if len(rules) == 0 {
 		return nil, fmt.Errorf("empty location instructions")
 	}
 	return rules, nil
+}
+
+func isDay7RuleReady(rule day7Rule, resolved map[string]day7Point) bool {
+	switch rule.kind {
+	case day7RuleAt:
+		return true
+	case day7RuleRelative:
+		_, ok := resolved[rule.ref1]
+		return ok
+	case day7RuleBetween:
+		_, ok1 := resolved[rule.ref1]
+		_, ok2 := resolved[rule.ref2]
+		return ok1 && ok2
+	default:
+		return false
+	}
+}
+
+func selectDay7Rule(options []day7Rule, resolved map[string]day7Point) day7Rule {
+	if len(options) == 1 {
+		return options[0]
+	}
+	for _, opt := range options {
+		if isDay7RuleReady(opt, resolved) {
+			return opt
+		}
+	}
+	return options[rand.IntN(len(options))]
 }
 
 func (s *Server) Day7Part1(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
@@ -104,10 +130,11 @@ func (s *Server) Day7Part1(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 		if visiting[name] {
 			return day7Point{}, fmt.Errorf("dependency cycle detected at %q", name)
 		}
-		rule, ok := rules[name]
-		if !ok {
+		options, ok := rules[name]
+		if !ok || len(options) == 0 {
 			return day7Point{}, fmt.Errorf("undefined location %q", name)
 		}
+		rule := selectDay7Rule(options, resolved)
 
 		visiting[name] = true
 		defer delete(visiting, name)

@@ -72,6 +72,52 @@ SHOVEL is between A and B`,
 			data:     buildDeepDiamondDAG(50),
 			expected: "100,200",
 		},
+		{
+			name: "duplicate_prefers_at_rule",
+			data: `SHOVEL is +1,+0 from MISSING
+SHOVEL is at 42,-7`,
+			expected: "42,-7",
+		},
+		{
+			name: "duplicate_prefers_resolved_from",
+			data: `X is at 10,20
+A is +0,+0 from X
+B is +1,+1 from MISSING
+B is +5,-3 from X
+SHOVEL is between A and B`,
+			expected: "12,18",
+		},
+		{
+			name: "duplicate_prefers_resolved_between",
+			data: `X is at 10,20
+Y is at 30,40
+A is between X and Y
+B is +1,+1 from MISSING
+B is between X and Y
+SHOVEL is between A and B`,
+			expected: "20,30",
+		},
+		{
+			name: "duplicate_between_requires_both_resolved",
+			data: `A is at 10,20
+B is between A and MISSING
+B is at 30,40
+SHOVEL is between A and B`,
+			expected: "20,30",
+		},
+		{
+			name: "duplicate_multiple_ready_first_in_order",
+			data: `SHOVEL is at 1,2
+SHOVEL is at 9,9`,
+			expected: "1,2",
+		},
+		{
+			name: "duplicate_unreachable",
+			data: `G is +1,+0 from MISSING1
+G is +2,+0 from MISSING2
+SHOVEL is at 3,4`,
+			expected: "3,4",
+		},
 	}
 
 	server := &Server{}
@@ -93,6 +139,29 @@ SHOVEL is between A and B`,
 	}
 }
 
+func TestDay7Part1DuplicateRandomConsistent(t *testing.T) {
+	data := `A is at 9,5
+B is at 11,5
+SHOVEL is +1,+0 from A
+SHOVEL is -1,+0 from B`
+
+	server := &Server{}
+	for i := 0; i < 20; i++ {
+		resp, err := server.Solve(context.Background(), &pb.SolveRequest{
+			Year: 2026,
+			Day:  7,
+			Part: 1,
+			Data: data,
+		})
+		if err != nil {
+			t.Fatalf("iteration %d: Unable to solve: %v", i, err)
+		}
+		if resp.GetStringAnswer() != "10,5" {
+			t.Fatalf("iteration %d: Expected %q, got %q", i, "10,5", resp.GetStringAnswer())
+		}
+	}
+}
+
 func TestDay7Part1InvalidInput(t *testing.T) {
 	tests := []struct {
 		name string
@@ -102,7 +171,7 @@ func TestDay7Part1InvalidInput(t *testing.T) {
 		{name: "malformed_line", data: "A is somewhere 1,2"},
 		{name: "bad_coord_count", data: "A is at 1,2,3"},
 		{name: "non_integer_coord", data: "A is at 1,abc"},
-		{name: "duplicate_definition", data: "A is at 1,2\nA is at 3,4\nSHOVEL is +0,+0 from A"},
+		{name: "duplicate_all_unresolved_invalid", data: "SHOVEL is +1,+0 from MISSING1\nSHOVEL is +1,+0 from MISSING2"},
 		{name: "missing_shovel", data: "A is at 1,2"},
 		{name: "undefined_reachable_dependency", data: "SHOVEL is +1,+2 from MISSING"},
 		{name: "direct_cycle", data: "SHOVEL is +1,+1 from SHOVEL"},
