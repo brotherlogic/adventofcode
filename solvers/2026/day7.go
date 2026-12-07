@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"math/rand/v2"
 	"strconv"
 	"strings"
 
@@ -102,16 +101,19 @@ func isDay7RuleReady(rule day7Rule, resolved map[string]day7Point) bool {
 	}
 }
 
-func selectDay7Rule(options []day7Rule, resolved map[string]day7Point) day7Rule {
-	if len(options) == 1 {
-		return options[0]
-	}
+func orderedDay7Rules(options []day7Rule, resolved map[string]day7Point) []day7Rule {
+	ordered := make([]day7Rule, 0, len(options))
 	for _, opt := range options {
 		if isDay7RuleReady(opt, resolved) {
-			return opt
+			ordered = append(ordered, opt)
 		}
 	}
-	return options[rand.IntN(len(options))]
+	for _, opt := range options {
+		if !isDay7RuleReady(opt, resolved) {
+			ordered = append(ordered, opt)
+		}
+	}
+	return ordered
 }
 
 func solveDay7Target(data, target string) (*pb.SolveResponse, error) {
@@ -135,45 +137,50 @@ func solveDay7Target(data, target string) (*pb.SolveResponse, error) {
 		if !ok || len(options) == 0 {
 			return day7Point{}, fmt.Errorf("undefined location %q", name)
 		}
-		rule := selectDay7Rule(options, resolved)
-
 		visiting[name] = true
 		defer delete(visiting, name)
 
-		var pt day7Point
-		switch rule.kind {
-		case day7RuleAt:
-			pt = day7Point{x: rule.x, y: rule.y}
-		case day7RuleRelative:
-			base, err := resolve(rule.ref1)
-			if err != nil {
-				return day7Point{}, err
+		var lastErr error
+		for _, rule := range orderedDay7Rules(options, resolved) {
+			var pt day7Point
+			var err error
+			switch rule.kind {
+			case day7RuleAt:
+				pt = day7Point{x: rule.x, y: rule.y}
+			case day7RuleRelative:
+				var base day7Point
+				base, err = resolve(rule.ref1)
+				if err == nil {
+					pt = day7Point{x: base.x + rule.x, y: base.y + rule.y}
+				}
+			case day7RuleBetween:
+				var p1, p2 day7Point
+				p1, err = resolve(rule.ref1)
+				if err == nil {
+					p2, err = resolve(rule.ref2)
+					if err == nil {
+						pt = day7Point{x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2}
+					}
+				}
+			case day7RuleBetweenInverse:
+				var mid, other day7Point
+				mid, err = resolve(rule.ref1)
+				if err == nil {
+					other, err = resolve(rule.ref2)
+					if err == nil {
+						pt = day7Point{x: 2*mid.x - other.x, y: 2*mid.y - other.y}
+					}
+				}
 			}
-			pt = day7Point{x: base.x + rule.x, y: base.y + rule.y}
-		case day7RuleBetween:
-			p1, err := resolve(rule.ref1)
-			if err != nil {
-				return day7Point{}, err
+
+			if err == nil {
+				resolved[name] = pt
+				return pt, nil
 			}
-			p2, err := resolve(rule.ref2)
-			if err != nil {
-				return day7Point{}, err
-			}
-			pt = day7Point{x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2}
-		case day7RuleBetweenInverse:
-			mid, err := resolve(rule.ref1)
-			if err != nil {
-				return day7Point{}, err
-			}
-			other, err := resolve(rule.ref2)
-			if err != nil {
-				return day7Point{}, err
-			}
-			pt = day7Point{x: 2*mid.x - other.x, y: 2*mid.y - other.y}
+			lastErr = err
 		}
 
-		resolved[name] = pt
-		return pt, nil
+		return day7Point{}, fmt.Errorf("unable to resolve location %q: %w", name, lastErr)
 	}
 
 	pt, err := resolve(target)

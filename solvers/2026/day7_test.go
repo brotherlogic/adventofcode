@@ -138,6 +138,21 @@ M is at 10,20
 A is at 6,24`,
 			expected: "14,16",
 		},
+		{
+			name: "fallback_after_cycle_at_child",
+			data: `SHOVEL is +1,+0 from A
+A is +2,+3 from B
+B is at 10,20`,
+			expected: "13,23",
+		},
+		{
+			name: "fallback_bubbles_up",
+			data: `SHOVEL is +1,+0 from A
+A is +1,+0 from DEADEND
+SHOVEL is +2,+3 from B
+B is at 10,20`,
+			expected: "12,23",
+		},
 	}
 
 	server := &Server{}
@@ -330,6 +345,21 @@ B is at 14,16`,
 M is at 10,20
 A is at 6,24`,
 			expected: "14,16",
+		},
+		{
+			name: "fallback_after_cycle_at_child",
+			data: `X is +1,+0 from A
+A is +2,+3 from B
+B is at 10,20`,
+			expected: "13,23",
+		},
+		{
+			name: "fallback_bubbles_up",
+			data: `X is +1,+0 from A
+A is +1,+0 from DEADEND
+X is +2,+3 from B
+B is at 10,20`,
+			expected: "12,23",
 		},
 	}
 

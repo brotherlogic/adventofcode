@@ -11,12 +11,11 @@
 - **Recursive resolution with memoization:**
   - Store parsed instructions (explicit and derived) in a map keyed by location name (`map[string][]day7Rule`), preserving input order.
   - Maintain a per-solve resolved-locations cache (`map[string]day7Point`) updated as each location resolves to avoid repeated recursive work, and a `visiting` map (`map[string]bool`) to detect dependency cycles.
-  - When a location has a single rule, evaluate it directly. When a location has multiple options, choose the first **fully-ready** option in input order:
+  - Snapshot candidate rules for a location into fully-ready rules in input order, followed by remaining (not-yet-ready) rules in input order:
     - `is at`: always fully ready.
     - `from <X>`: fully ready if `<X>` is already in `resolved`.
     - `between <X> and <Y>` and inverted `between` (`<Z>` and `<other>`): fully ready if both referenced locations are already in `resolved`.
-    - If no option is fully ready, pick one option at random (`math/rand/v2`).
-  - Evaluate only the chosen option; if `"SHOVEL"` or any dependency required by the chosen option is undefined, or if a dependency cycle is encountered, return a descriptive error immediately without falling back to other options for that location.
+  - Try each candidate rule in that order; on any resolution error (dependency cycle or undefined location), record the error and continue to the next candidate rule. Only if all candidate rules for that location fail, return `unable to resolve location "<name>": <lastErr>` so callers higher up can try their next candidate rule.
   - Start resolution from `"SHOVEL"` and resolve dependencies recursively.
   - Unreachable definitions referencing undefined locations (such as `G is +0,-0 from H` in the sample) are never visited and do not cause an error.
 - **Output:** Return `"x,y"` (formatted with `fmt.Sprintf("%d,%d", pt.x, pt.y)`) in `pb.SolveResponse.StringAnswer`.
@@ -39,4 +38,7 @@
   - `inverted_from`: `"A is +3,-4 from SHOVEL\nA is at 10,20"` -> `"7,24"`
   - `inverted_between_first`: `"M is between SHOVEL and B\nM is at 10,20\nB is at 14,16"` -> `"6,24"`
   - `inverted_between_second`: `"M is between A and SHOVEL\nM is at 10,20\nA is at 6,24"` -> `"14,16"`
+- Fallback resolution:
+  - `fallback_after_cycle_at_child`: `"SHOVEL is +1,+0 from A\nA is +2,+3 from B\nB is at 10,20"` -> `"13,23"`
+  - `fallback_bubbles_up`: `"SHOVEL is +1,+0 from A\nA is +1,+0 from DEADEND\nSHOVEL is +2,+3 from B\nB is at 10,20"` -> `"12,23"`
 - Invalid inputs (empty/whitespace-only, malformed lines, bad coordinate count, non-integer coordinates, missing `SHOVEL`, undefined reachable dependency, direct cycle, indirect cycle, duplicate options all unresolved and invalid) -> error
