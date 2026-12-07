@@ -113,8 +113,8 @@ func selectDay7Rule(options []day7Rule, resolved map[string]day7Point) day7Rule 
 	return options[rand.IntN(len(options))]
 }
 
-func (s *Server) Day7Part1(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
-	rules, err := parseDay7Instructions(req.GetData())
+func solveDay7Target(data, target string) (*pb.SolveResponse, error) {
+	rules, err := parseDay7Instructions(data)
 	if err != nil {
 		return nil, err
 	}
@@ -165,12 +165,20 @@ func (s *Server) Day7Part1(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 		return pt, nil
 	}
 
-	shovel, err := resolve("SHOVEL")
+	pt, err := resolve(target)
 	if err != nil {
 		return nil, err
 	}
 
 	return &pb.SolveResponse{
-		StringAnswer: fmt.Sprintf("%d,%d", shovel.x, shovel.y),
+		StringAnswer: fmt.Sprintf("%d,%d", pt.x, pt.y),
 	}, nil
+}
+
+func (s *Server) Day7Part1(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
+	return solveDay7Target(req.GetData(), "SHOVEL")
+}
+
+func (s *Server) Day7Part2(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
+	return solveDay7Target(req.GetData(), "X")
 }
