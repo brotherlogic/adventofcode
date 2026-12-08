@@ -118,6 +118,41 @@ G is +2,+0 from MISSING2
 SHOVEL is at 3,4`,
 			expected: "3,4",
 		},
+		{
+			name: "inverted_from",
+			data: `A is +3,-4 from SHOVEL
+A is at 10,20`,
+			expected: "7,24",
+		},
+		{
+			name: "inverted_between_first",
+			data: `M is between SHOVEL and B
+M is at 10,20
+B is at 14,16`,
+			expected: "6,24",
+		},
+		{
+			name: "inverted_between_second",
+			data: `M is between A and SHOVEL
+M is at 10,20
+A is at 6,24`,
+			expected: "14,16",
+		},
+		{
+			name: "fallback_after_cycle_at_child",
+			data: `SHOVEL is +1,+0 from A
+A is +2,+3 from B
+B is at 10,20`,
+			expected: "13,23",
+		},
+		{
+			name: "fallback_bubbles_up",
+			data: `SHOVEL is +1,+0 from A
+A is +1,+0 from DEADEND
+SHOVEL is +2,+3 from B
+B is at 10,20`,
+			expected: "12,23",
+		},
 	}
 
 	server := &Server{}
@@ -290,6 +325,41 @@ X is at 9,9`,
 G is +2,+0 from MISSING2
 X is at 3,4`,
 			expected: "3,4",
+		},
+		{
+			name: "inverted_from",
+			data: `A is +3,-4 from X
+A is at 10,20`,
+			expected: "7,24",
+		},
+		{
+			name: "inverted_between_first",
+			data: `M is between X and B
+M is at 10,20
+B is at 14,16`,
+			expected: "6,24",
+		},
+		{
+			name: "inverted_between_second",
+			data: `M is between A and X
+M is at 10,20
+A is at 6,24`,
+			expected: "14,16",
+		},
+		{
+			name: "fallback_after_cycle_at_child",
+			data: `X is +1,+0 from A
+A is +2,+3 from B
+B is at 10,20`,
+			expected: "13,23",
+		},
+		{
+			name: "fallback_bubbles_up",
+			data: `X is +1,+0 from A
+A is +1,+0 from DEADEND
+X is +2,+3 from B
+B is at 10,20`,
+			expected: "12,23",
 		},
 	}
 
