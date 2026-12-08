@@ -15,7 +15,7 @@
     - `is at`: always fully ready.
     - `from <X>`: fully ready if `<X>` is already in `resolved`.
     - `between <X> and <Y>` and inverted `between` (`<Z>` and `<other>`): fully ready if both referenced locations are already in `resolved`.
-  - Try each candidate rule in that order; on any resolution error (dependency cycle or undefined location), record the error and continue to the next candidate rule. Only if all candidate rules for that location fail, return `unable to resolve location "<name>": <lastErr>` so callers higher up can try their next candidate rule.
+  - Try each candidate rule in that order; on any resolution error (dependency cycle or undefined location), record the error and continue to the next candidate rule. Only if all candidate rules for that location fail, return a `*day7ResolveError` summarizing all failed candidate branches (`unable to resolve location "<name>" (...)`) so callers higher up can try their next candidate rule. When top-level resolution fails, `solveDay7Target` appends a bounded per-solve resolution trace (`trace:`, capped at 200 lines / 8192 bytes) to the returned error.
   - Start resolution from `"SHOVEL"` and resolve dependencies recursively.
   - Unreachable definitions referencing undefined locations (such as `G is +0,-0 from H` in the sample) are never visited and do not cause an error.
 - **Output:** Return `"x,y"` (formatted with `fmt.Sprintf("%d,%d", pt.x, pt.y)`) in `pb.SolveResponse.StringAnswer`.
@@ -42,3 +42,4 @@
   - `fallback_after_cycle_at_child`: `"SHOVEL is +1,+0 from A\nA is +2,+3 from B\nB is at 10,20"` -> `"13,23"`
   - `fallback_bubbles_up`: `"SHOVEL is +1,+0 from A\nA is +1,+0 from DEADEND\nSHOVEL is +2,+3 from B\nB is at 10,20"` -> `"12,23"`
 - Invalid inputs (empty/whitespace-only, malformed lines, bad coordinate count, non-integer coordinates, missing `SHOVEL`, undefined reachable dependency, direct cycle, indirect cycle, duplicate options all unresolved and invalid) -> error
+- Diagnostic failure trace (`TestDay7FailureTrace` in `day7_test.go`) -> error includes all failed branches and `trace:` output

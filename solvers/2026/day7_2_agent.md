@@ -11,7 +11,7 @@
   - Reuse Part 1's resolution logic via shared helper `solveDay7Target(req.GetData(), "X")`:
     - Per-solve resolved-locations cache (`map[string]day7Point`) and `visiting` map (`map[string]bool`) to detect dependency cycles.
     - Candidate rule ordering via `orderedDay7Rules`: snapshot candidate rules for a location into fully-ready rules in input order (`is at` always ready; `from <A>` ready when `<A>` is in `resolved`; `between <A> and <B>` and inverted `between` rules ready when both referenced locations are in `resolved`), followed by remaining rules in input order.
-    - Try each candidate rule in order; on any resolution error (dependency cycle or undefined location), record the error and continue to the next candidate rule. Only if all candidate rules for that location fail, return `unable to resolve location "<name>": <lastErr>` so callers higher up can try their next candidate rule.
+    - Try each candidate rule in order; on any resolution error (dependency cycle or undefined location), record the error and continue to the next candidate rule. Only if all candidate rules for that location fail, return a `*day7ResolveError` summarizing all failed candidate branches (`unable to resolve location "<name>" (...)`) so callers higher up can try their next candidate rule. When top-level resolution fails, `solveDay7Target` appends a bounded per-solve resolution trace (`trace:`, capped at 200 lines / 8192 bytes) to the returned error.
     - Unreachable definitions referencing undefined locations (including an unreachable `SHOVEL` or `G is +0,-0 from H`) are never visited and do not cause an error.
   - Start resolution from `"X"` instead of `"SHOVEL"`.
 - **Output:** Return `"x,y"` (formatted with `fmt.Sprintf("%d,%d", pt.x, pt.y)`) in `pb.SolveResponse.StringAnswer`.
@@ -38,3 +38,4 @@
   - `fallback_after_cycle_at_child`: `"X is +1,+0 from A\nA is +2,+3 from B\nB is at 10,20"` -> `"13,23"`
   - `fallback_bubbles_up`: `"X is +1,+0 from A\nA is +1,+0 from DEADEND\nX is +2,+3 from B\nB is at 10,20"` -> `"12,23"`
 - Invalid inputs (empty/whitespace-only, malformed lines, bad coordinate count, non-integer coordinates, missing `X` even when `SHOVEL` is defined, undefined reachable dependency, direct cycle, indirect cycle, duplicate options all unresolved and invalid) -> error
+- Diagnostic failure trace (`TestDay7FailureTrace`) -> error includes all failed branches and `trace:` output
