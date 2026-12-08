@@ -269,11 +269,11 @@ D is between E and B
 			expected: "-5,12",
 		},
 		{
-			name: "odd_midpoint_and_negative",
+			name: "exact_midpoint_and_negative",
 			data: `A is at 1,3
-B is at 2,-4
+B is at 3,-5
 X is between A and B`,
-			expected: "1,0",
+			expected: "2,-1",
 		},
 		{
 			name:     "deep_diamond_dag",
@@ -291,9 +291,9 @@ X is at 42,-7`,
 			data: `P is at 10,20
 A is +0,+0 from P
 B is +1,+1 from MISSING
-B is +5,-3 from P
+B is +4,-2 from P
 X is between A and B`,
-			expected: "12,18",
+			expected: "12,19",
 		},
 		{
 			name: "duplicate_prefers_resolved_between",
@@ -312,12 +312,6 @@ B is between A and MISSING
 B is at 30,40
 X is between A and B`,
 			expected: "20,30",
-		},
-		{
-			name: "duplicate_multiple_ready_first_in_order",
-			data: `X is at 1,2
-X is at 9,9`,
-			expected: "1,2",
 		},
 		{
 			name: "duplicate_unreachable_and_ignores_shovel",
@@ -360,6 +354,22 @@ A is +1,+0 from DEADEND
 X is +2,+3 from B
 B is at 10,20`,
 			expected: "12,23",
+		},
+		{
+			name: "coupled_free_variables",
+			data: `GH is at 100,200
+TFT is +274,-10 from VWMD
+G is +274,-10 from JFH
+GH is between VWMD and JFH
+X is between G and TFT`,
+			expected: "374,190",
+		},
+		{
+			name: "coupled_simultaneous_system",
+			data: `A is between X and Y
+A is at 10,20
+X is +4,-6 from Y`,
+			expected: "12,17",
 		},
 	}
 
@@ -419,6 +429,9 @@ func TestDay7Part2InvalidInput(t *testing.T) {
 		{name: "undefined_reachable_dependency", data: "X is +1,+2 from MISSING"},
 		{name: "direct_cycle", data: "X is +1,+1 from X"},
 		{name: "indirect_cycle", data: "X is between A and B\nA is +1,+0 from B\nB is +0,+1 from A"},
+		{name: "inconsistent_system", data: "X is at 1,2\nX is at 9,9"},
+		{name: "non_integer_solution", data: "A is at 1,3\nB is at 2,-4\nX is between A and B"},
+		{name: "underdetermined_target", data: "X is +1,+2 from Y"},
 	}
 
 	server := &Server{}
@@ -439,7 +452,7 @@ func TestDay7Part2InvalidInput(t *testing.T) {
 
 func TestDay7FailureTrace(t *testing.T) {
 	data := `MJ is -153,+197 from TBC
-X is +137,+36 from TBC
+SHOVEL is +137,+36 from TBC
 WG is between MJ and SGKTGN
 WG is at 100,200`
 
@@ -447,7 +460,7 @@ WG is at 100,200`
 	_, err := server.Solve(context.Background(), &pb.SolveRequest{
 		Year: 2026,
 		Day:  7,
-		Part: 2,
+		Part: 1,
 		Data: data,
 	})
 	if err == nil {
@@ -457,10 +470,10 @@ WG is at 100,200`
 	msg := err.Error()
 	expectedSubstrings := []string{
 		"trace:",
-		"FAIL X -> TBC [+153,-197 from MJ]",
-		`FAIL X -> TBC [-137,-36 from X]: dependency cycle detected at "X"`,
-		"OK   X -> TBC -> MJ -> WG [at 100,200] = 100,200",
-		"FAIL X -> TBC -> MJ [2*WG - SGKTGN]",
+		"FAIL SHOVEL -> TBC [+153,-197 from MJ]",
+		`FAIL SHOVEL -> TBC [-137,-36 from SHOVEL]: dependency cycle detected at "SHOVEL"`,
+		"OK   SHOVEL -> TBC -> MJ -> WG [at 100,200] = 100,200",
+		"FAIL SHOVEL -> TBC -> MJ [2*WG - SGKTGN]",
 	}
 	for _, want := range expectedSubstrings {
 		if !strings.Contains(msg, want) {
