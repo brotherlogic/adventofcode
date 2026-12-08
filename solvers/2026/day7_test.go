@@ -436,3 +436,35 @@ func TestDay7Part2InvalidInput(t *testing.T) {
 		})
 	}
 }
+
+func TestDay7FailureTrace(t *testing.T) {
+	data := `MJ is -153,+197 from TBC
+X is +137,+36 from TBC
+WG is between MJ and SGKTGN
+WG is at 100,200`
+
+	server := &Server{}
+	_, err := server.Solve(context.Background(), &pb.SolveRequest{
+		Year: 2026,
+		Day:  7,
+		Part: 2,
+		Data: data,
+	})
+	if err == nil {
+		t.Fatalf("Expected error, got nil")
+	}
+
+	msg := err.Error()
+	expectedSubstrings := []string{
+		"trace:",
+		"FAIL X -> TBC [+153,-197 from MJ]",
+		`FAIL X -> TBC [-137,-36 from X]: dependency cycle detected at "X"`,
+		"OK   X -> TBC -> MJ -> WG [at 100,200] = 100,200",
+		"FAIL X -> TBC -> MJ [2*WG - SGKTGN]",
+	}
+	for _, want := range expectedSubstrings {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("Expected error message to contain %q, got:\n%s", want, msg)
+		}
+	}
+}

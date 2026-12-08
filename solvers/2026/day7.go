@@ -116,6 +116,35 @@ func orderedDay7Rules(options []day7Rule, resolved map[string]day7Point) []day7R
 	return ordered
 }
 
+type day7ResolveError struct {
+	name    string
+	summary string
+}
+
+func (e *day7ResolveError) Error() string {
+	return e.summary
+}
+
+const (
+	maxDay7TraceLines = 200
+	maxDay7TraceBytes = 8192
+)
+
+func formatDay7Rule(rule day7Rule) string {
+	switch rule.kind {
+	case day7RuleAt:
+		return fmt.Sprintf("at %d,%d", rule.x, rule.y)
+	case day7RuleRelative:
+		return fmt.Sprintf("%+d,%+d from %s", rule.x, rule.y, rule.ref1)
+	case day7RuleBetween:
+		return fmt.Sprintf("between %s and %s", rule.ref1, rule.ref2)
+	case day7RuleBetweenInverse:
+		return fmt.Sprintf("2*%s - %s", rule.ref1, rule.ref2)
+	default:
+		return "unknown"
+	}
+}
+
 func solveDay7Target(data, target string) (*pb.SolveResponse, error) {
 	rules, err := parseDay7Instructions(data)
 	if err != nil {
@@ -124,6 +153,18 @@ func solveDay7Target(data, target string) (*pb.SolveResponse, error) {
 
 	resolved := make(map[string]day7Point)
 	visiting := make(map[string]bool)
+	var path []string
+	var trace []string
+	traceBytes := 0
+	traceTruncated := false
+	addTrace := func(line string) {
+		if len(trace) >= maxDay7TraceLines || traceBytes+len(line)+1 > maxDay7TraceBytes {
+			traceTruncated = true
+			return
+		}
+		trace = append(trace, line)
+		traceBytes += len(line) + 1
+	}
 
 	var resolve func(name string) (day7Point, error)
 	resolve = func(name string) (day7Point, error) {
@@ -139,8 +180,10 @@ func solveDay7Target(data, target string) (*pb.SolveResponse, error) {
 		}
 		visiting[name] = true
 		defer delete(visiting, name)
+		path = append(path, name)
+		defer func() { path = path[:len(path)-1] }()
 
-		var lastErr error
+		branchSummaries := make([]string, 0, len(options))
 		for _, rule := range orderedDay7Rules(options, resolved) {
 			var pt day7Point
 			var err error
@@ -173,18 +216,35 @@ func solveDay7Target(data, target string) (*pb.SolveResponse, error) {
 				}
 			}
 
+			ruleDesc := formatDay7Rule(rule)
 			if err == nil {
+				addTrace(fmt.Sprintf("OK   %s [%s] = %d,%d", strings.Join(path, " -> "), ruleDesc, pt.x, pt.y))
 				resolved[name] = pt
 				return pt, nil
 			}
-			lastErr = err
+
+			reason := err.Error()
+			if re, ok := err.(*day7ResolveError); ok {
+				reason = fmt.Sprintf("failed to resolve %q", re.name)
+			}
+			addTrace(fmt.Sprintf("FAIL %s [%s]: %s", strings.Join(path, " -> "), ruleDesc, reason))
+			branchSummaries = append(branchSummaries, fmt.Sprintf("[%s]: %s", ruleDesc, reason))
 		}
 
-		return day7Point{}, fmt.Errorf("unable to resolve location %q: %w", name, lastErr)
+		return day7Point{}, &day7ResolveError{
+			name:    name,
+			summary: fmt.Sprintf("unable to resolve location %q (%s)", name, strings.Join(branchSummaries, "; ")),
+		}
 	}
 
 	pt, err := resolve(target)
 	if err != nil {
+		if len(trace) > 0 {
+			if traceTruncated {
+				trace = append(trace, "... (trace truncated)")
+			}
+			return nil, fmt.Errorf("%v\ntrace:\n%s", err, strings.Join(trace, "\n"))
+		}
 		return nil, err
 	}
 
