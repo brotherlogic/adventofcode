@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 
@@ -253,10 +254,187 @@ func solveDay7Target(data, target string) (*pb.SolveResponse, error) {
 	}, nil
 }
 
+type day7LinRow struct {
+	coeffs map[int]*big.Rat
+	bx     *big.Rat
+	by     *big.Rat
+}
+
+func addDay7Coeff(coeffs map[int]*big.Rat, col int, delta *big.Rat) {
+	if delta.Sign() == 0 {
+		return
+	}
+	if cur, ok := coeffs[col]; ok {
+		cur.Add(cur, delta)
+		if cur.Sign() == 0 {
+			delete(coeffs, col)
+		}
+		return
+	}
+	coeffs[col] = new(big.Rat).Set(delta)
+}
+
+func parseDay7LinearEquations(data string) ([]day7LinRow, map[string]int, error) {
+	varIdx := make(map[string]int)
+	getCol := func(name string) int {
+		if idx, ok := varIdx[name]; ok {
+			return idx
+		}
+		idx := len(varIdx)
+		varIdx[name] = idx
+		return idx
+	}
+
+	var rows []day7LinRow
+	for _, rawLine := range strings.Split(data, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+
+		fields := strings.Fields(line)
+		name := fields[0]
+
+		switch {
+		case len(fields) == 4 && fields[1] == "is" && fields[2] == "at":
+			x, y, err := parseDay7Coord(fields[3])
+			if err != nil {
+				return nil, nil, fmt.Errorf("line %q: %w", line, err)
+			}
+			coeffs := make(map[int]*big.Rat)
+			addDay7Coeff(coeffs, getCol(name), big.NewRat(1, 1))
+			rows = append(rows, day7LinRow{
+				coeffs: coeffs,
+				bx:     new(big.Rat).SetInt64(x),
+				by:     new(big.Rat).SetInt64(y),
+			})
+		case len(fields) == 5 && fields[1] == "is" && fields[3] == "from":
+			dx, dy, err := parseDay7Coord(fields[2])
+			if err != nil {
+				return nil, nil, fmt.Errorf("line %q: %w", line, err)
+			}
+			coeffs := make(map[int]*big.Rat)
+			addDay7Coeff(coeffs, getCol(name), big.NewRat(1, 1))
+			addDay7Coeff(coeffs, getCol(fields[4]), big.NewRat(-1, 1))
+			rows = append(rows, day7LinRow{
+				coeffs: coeffs,
+				bx:     new(big.Rat).SetInt64(dx),
+				by:     new(big.Rat).SetInt64(dy),
+			})
+		case len(fields) == 6 && fields[1] == "is" && fields[2] == "between" && fields[4] == "and":
+			coeffs := make(map[int]*big.Rat)
+			addDay7Coeff(coeffs, getCol(name), big.NewRat(2, 1))
+			addDay7Coeff(coeffs, getCol(fields[3]), big.NewRat(-1, 1))
+			addDay7Coeff(coeffs, getCol(fields[5]), big.NewRat(-1, 1))
+			rows = append(rows, day7LinRow{
+				coeffs: coeffs,
+				bx:     new(big.Rat),
+				by:     new(big.Rat),
+			})
+		default:
+			return nil, nil, fmt.Errorf("malformed instruction line %q", line)
+		}
+	}
+
+	if len(rows) == 0 {
+		return nil, nil, fmt.Errorf("empty location instructions")
+	}
+	return rows, varIdx, nil
+}
+
+func solveDay7LinearTarget(data, target string) (*pb.SolveResponse, error) {
+	rows, varIdx, err := parseDay7LinearEquations(data)
+	if err != nil {
+		return nil, err
+	}
+	targetCol, ok := varIdx[target]
+	if !ok {
+		return nil, fmt.Errorf("undefined location %q", target)
+	}
+
+	numCols := len(varIdx)
+	pivotRow := 0
+	for col := 0; col < numCols && pivotRow < len(rows); col++ {
+		found := -1
+		for r := pivotRow; r < len(rows); r++ {
+			if _, ok := rows[r].coeffs[col]; ok {
+				found = r
+				break
+			}
+		}
+		if found == -1 {
+			continue
+		}
+
+		rows[pivotRow], rows[found] = rows[found], rows[pivotRow]
+		p := &rows[pivotRow]
+		inv := new(big.Rat).Inv(p.coeffs[col])
+		for k, v := range p.coeffs {
+			v.Mul(v, inv)
+			if v.Sign() == 0 {
+				delete(p.coeffs, k)
+			}
+		}
+		p.bx.Mul(p.bx, inv)
+		p.by.Mul(p.by, inv)
+
+		for r := 0; r < len(rows); r++ {
+			if r == pivotRow {
+				continue
+			}
+			factor, ok := rows[r].coeffs[col]
+			if !ok {
+				continue
+			}
+			f := new(big.Rat).Set(factor)
+			term := new(big.Rat)
+			for k, pv := range p.coeffs {
+				if k == col {
+					delete(rows[r].coeffs, k)
+					continue
+				}
+				term.Mul(f, pv)
+				term.Neg(term)
+				addDay7Coeff(rows[r].coeffs, k, term)
+			}
+			term.Mul(f, p.bx)
+			rows[r].bx.Sub(rows[r].bx, term)
+			term.Mul(f, p.by)
+			rows[r].by.Sub(rows[r].by, term)
+		}
+
+		pivotRow++
+	}
+
+	var targetRow *day7LinRow
+	for i := range rows {
+		row := &rows[i]
+		if len(row.coeffs) == 0 && (row.bx.Sign() != 0 || row.by.Sign() != 0) {
+			return nil, fmt.Errorf("inconsistent linear system")
+		}
+		if len(row.coeffs) == 1 {
+			if _, ok := row.coeffs[targetCol]; ok {
+				targetRow = row
+			}
+		}
+	}
+
+	if targetRow == nil {
+		return nil, fmt.Errorf("location %q is underdetermined", target)
+	}
+	if !targetRow.bx.IsInt() || !targetRow.by.IsInt() {
+		return nil, fmt.Errorf("non-integer solution for location %q: (%s, %s)", target, targetRow.bx.RatString(), targetRow.by.RatString())
+	}
+
+	return &pb.SolveResponse{
+		StringAnswer: fmt.Sprintf("%s,%s", targetRow.bx.Num().String(), targetRow.by.Num().String()),
+	}, nil
+}
+
 func (s *Server) Day7Part1(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
 	return solveDay7Target(req.GetData(), "SHOVEL")
 }
 
 func (s *Server) Day7Part2(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
-	return solveDay7Target(req.GetData(), "X")
+	return solveDay7LinearTarget(req.GetData(), "X")
 }
