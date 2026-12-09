@@ -172,6 +172,12 @@ L-J`,
 `,
 			expected: 662985,
 		},
+		{
+			name: "short_loop_pruned_4x2",
+			data: `F..7
+L..J`,
+			expected: 78078,
+		},
 	}
 
 	server := &Server{}
@@ -220,6 +226,10 @@ func TestDay9Part2InvalidInput(t *testing.T) {
 		{
 			name: "unsolvable_disconnected_loops",
 			data: "F7F7\nLJLJ",
+		},
+		{
+			name: "unsolvable_partial_short_loop",
+			data: "F7..\nLJ..",
 		},
 	}
 

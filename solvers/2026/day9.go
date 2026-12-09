@@ -229,14 +229,249 @@ func cloneDay9Grid(grid [][]byte) [][]byte {
 	return cloned
 }
 
+// cloneDay9Ints returns a copy of an int slice.
+func cloneDay9Ints(src []int) []int {
+	dst := make([]int, len(src))
+	copy(dst, src)
+	return dst
+}
+
+// day9InitChains validates already-placed pipes and builds endpoint/length tables for open pipe chains.
+func day9InitChains(grid [][]byte, totalNonObstructions int) (otherEnd []int, chainLen []int, solved bool, ok bool) {
+	height := len(grid)
+	width := len(grid[0])
+	n := height * width
+
+	otherEnd = make([]int, n)
+	for i := range otherEnd {
+		otherEnd[i] = -1
+	}
+	chainLen = make([]int, n)
+
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			ch := grid[y][x]
+			if ch == '.' || ch == '#' {
+				continue
+			}
+			mask, valid := day9PipeMask(ch)
+			if !valid {
+				return nil, nil, false, false
+			}
+			for _, nb := range day9Neighbors(x, y) {
+				if mask&nb.dir == 0 {
+					continue
+				}
+				if nb.ny < 0 || nb.ny >= height || nb.nx < 0 || nb.nx >= width || grid[nb.ny][nb.nx] == '#' {
+					return nil, nil, false, false
+				}
+				if grid[nb.ny][nb.nx] != '.' {
+					nbMask, nbValid := day9PipeMask(grid[nb.ny][nb.nx])
+					if !nbValid || nbMask&nb.opp == 0 {
+						return nil, nil, false, false
+					}
+				}
+			}
+		}
+	}
+
+	seen := make([]bool, n)
+
+	// Pass 1: trace all open chains starting from endpoints (degree < 2 among placed pipes).
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			ch := grid[y][x]
+			if ch == '.' || ch == '#' {
+				continue
+			}
+			c := y*width + x
+			if seen[c] {
+				continue
+			}
+			mask, _ := day9PipeMask(ch)
+			var placed [2]int
+			count := 0
+			for _, nb := range day9Neighbors(x, y) {
+				if mask&nb.dir != 0 && grid[nb.ny][nb.nx] != '.' {
+					placed[count] = nb.ny*width + nb.nx
+					count++
+				}
+			}
+			if count == 2 {
+				continue
+			}
+
+			seen[c] = true
+			if count == 0 {
+				otherEnd[c] = c
+				chainLen[c] = 1
+				continue
+			}
+
+			prev := c
+			cur := placed[0]
+			length := 1
+			for {
+				seen[cur] = true
+				length++
+				cx, cy := cur%width, cur/width
+				cmask, _ := day9PipeMask(grid[cy][cx])
+				nextIdx := -1
+				for _, nb := range day9Neighbors(cx, cy) {
+					if cmask&nb.dir != 0 && grid[nb.ny][nb.nx] != '.' {
+						idx := nb.ny*width + nb.nx
+						if idx != prev {
+							nextIdx = idx
+							break
+						}
+					}
+				}
+				if nextIdx == -1 {
+					break
+				}
+				prev, cur = cur, nextIdx
+			}
+			otherEnd[c] = cur
+			otherEnd[cur] = c
+			chainLen[c] = length
+			chainLen[cur] = length
+		}
+	}
+
+	// Pass 2: check any remaining unvisited placed tiles (closed loops).
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			ch := grid[y][x]
+			if ch == '.' || ch == '#' {
+				continue
+			}
+			c := y*width + x
+			if seen[c] {
+				continue
+			}
+
+			mask, _ := day9PipeMask(ch)
+			seen[c] = true
+			length := 1
+			cx, cy, fromDir := day9Step(x, y, day9FirstDir(mask))
+			for {
+				cur := cy*width + cx
+				if cur == c {
+					break
+				}
+				if seen[cur] {
+					return nil, nil, false, false
+				}
+				seen[cur] = true
+				length++
+				cmask, _ := day9PipeMask(grid[cy][cx])
+				nextDir := cmask ^ fromDir
+				cx, cy, fromDir = day9Step(cx, cy, nextDir)
+			}
+
+			if length < totalNonObstructions {
+				return nil, nil, false, false
+			}
+			if length == totalNonObstructions {
+				return otherEnd, chainLen, true, true
+			}
+		}
+	}
+
+	return otherEnd, chainLen, false, true
+}
+
+// day9ClosesShortLoop reports whether placing cand at (x, y) closes a loop shorter than totalNonObstructions.
+func day9ClosesShortLoop(grid [][]byte, otherEnd, chainLen []int, x, y int, cand byte, totalNonObstructions int) bool {
+	width := len(grid[0])
+	mask, _ := day9PipeMask(cand)
+
+	var placed [2]int
+	count := 0
+	for _, nb := range day9Neighbors(x, y) {
+		if mask&nb.dir != 0 && grid[nb.ny][nb.nx] != '.' {
+			placed[count] = nb.ny*width + nb.nx
+			count++
+		}
+	}
+
+	if count == 2 && otherEnd[placed[0]] == placed[1] {
+		return chainLen[placed[0]]+1 < totalNonObstructions
+	}
+	return false
+}
+
+// day9ValidPart2Candidates returns valid pipe candidates at (x, y), filtering out any that close a premature short loop.
+func day9ValidPart2Candidates(grid [][]byte, otherEnd, chainLen []int, x, y int, totalNonObstructions int) []byte {
+	base := day9ValidCandidates(grid, x, y)
+	if len(base) == 0 {
+		return nil
+	}
+	filtered := base[:0]
+	for _, cand := range base {
+		if !day9ClosesShortLoop(grid, otherEnd, chainLen, x, y, cand, totalNonObstructions) {
+			filtered = append(filtered, cand)
+		}
+	}
+	return filtered
+}
+
+// day9PlacePipeOnChain places cand at (x, y) and updates open chain endpoints/lengths, returning false if it closes a short loop.
+func day9PlacePipeOnChain(grid [][]byte, otherEnd, chainLen []int, x, y int, cand byte, totalNonObstructions int) bool {
+	width := len(grid[0])
+	u := y*width + x
+	mask, _ := day9PipeMask(cand)
+
+	var placed [2]int
+	count := 0
+	for _, nb := range day9Neighbors(x, y) {
+		if mask&nb.dir != 0 && grid[nb.ny][nb.nx] != '.' {
+			placed[count] = nb.ny*width + nb.nx
+			count++
+		}
+	}
+
+	switch count {
+	case 0:
+		otherEnd[u] = u
+		chainLen[u] = 1
+	case 1:
+		p0 := placed[0]
+		e0 := otherEnd[p0]
+		newLen := chainLen[p0] + 1
+		otherEnd[e0] = u
+		otherEnd[u] = e0
+		chainLen[e0] = newLen
+		chainLen[u] = newLen
+	case 2:
+		p0, p1 := placed[0], placed[1]
+		if otherEnd[p0] == p1 {
+			if chainLen[p0]+1 < totalNonObstructions {
+				return false
+			}
+		} else {
+			e0, e1 := otherEnd[p0], otherEnd[p1]
+			newLen := chainLen[p0] + chainLen[p1] + 1
+			otherEnd[e0] = e1
+			otherEnd[e1] = e0
+			chainLen[e0] = newLen
+			chainLen[e1] = newLen
+		}
+	}
+
+	grid[y][x] = cand
+	return true
+}
+
 // tryResolveDay9TileStrict attempts to resolve an unknown '.' tile at (x, y) and recursively
-// propagates to its orthogonal '.' neighbors, returning false if any checked '.' cell has 0 valid candidates.
-func tryResolveDay9TileStrict(grid [][]byte, x, y int) bool {
+// propagates to its orthogonal '.' neighbors, returning false if any checked '.' cell has 0 valid candidates
+// or closes a premature short loop.
+func tryResolveDay9TileStrict(grid [][]byte, otherEnd, chainLen []int, x, y, totalNonObstructions int) bool {
 	if grid[y][x] != '.' {
 		return true
 	}
 
-	candidates := day9ValidCandidates(grid, x, y)
+	candidates := day9ValidPart2Candidates(grid, otherEnd, chainLen, x, y, totalNonObstructions)
 	if len(candidates) == 0 {
 		return false
 	}
@@ -244,12 +479,15 @@ func tryResolveDay9TileStrict(grid [][]byte, x, y int) bool {
 		return true
 	}
 
+	if !day9PlacePipeOnChain(grid, otherEnd, chainLen, x, y, candidates[0], totalNonObstructions) {
+		return false
+	}
+
 	height := len(grid)
 	width := len(grid[0])
-	grid[y][x] = candidates[0]
 	for _, nb := range day9Neighbors(x, y) {
 		if nb.ny >= 0 && nb.ny < height && nb.nx >= 0 && nb.nx < width && grid[nb.ny][nb.nx] == '.' {
-			if !tryResolveDay9TileStrict(grid, nb.nx, nb.ny) {
+			if !tryResolveDay9TileStrict(grid, otherEnd, chainLen, nb.nx, nb.ny, totalNonObstructions) {
 				return false
 			}
 		}
@@ -258,12 +496,12 @@ func tryResolveDay9TileStrict(grid [][]byte, x, y int) bool {
 }
 
 // propagateDay9Neighbors runs strict Part 1 resolution across the 4 orthogonal in-bounds '.' neighbors of (x, y).
-func propagateDay9Neighbors(grid [][]byte, x, y int) bool {
+func propagateDay9Neighbors(grid [][]byte, otherEnd, chainLen []int, x, y, totalNonObstructions int) bool {
 	height := len(grid)
 	width := len(grid[0])
 	for _, nb := range day9Neighbors(x, y) {
 		if nb.ny >= 0 && nb.ny < height && nb.nx >= 0 && nb.nx < width && grid[nb.ny][nb.nx] == '.' {
-			if !tryResolveDay9TileStrict(grid, nb.nx, nb.ny) {
+			if !tryResolveDay9TileStrict(grid, otherEnd, chainLen, nb.nx, nb.ny, totalNonObstructions) {
 				return false
 			}
 		}
@@ -354,8 +592,16 @@ func (s *Server) Day9Part2(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 		return nil, fmt.Errorf("no non-obstruction cells found")
 	}
 
-	var solve func(g [][]byte) ([][]byte, bool, error)
-	solve = func(g [][]byte) ([][]byte, bool, error) {
+	otherEnd, chainLen, alreadySolved, ok := day9InitChains(grid, totalNonObstructions)
+	if !ok {
+		return nil, fmt.Errorf("no valid complete circuit found")
+	}
+	if alreadySolved {
+		return &pb.SolveResponse{BigAnswer: day9BoardCost(grid)}, nil
+	}
+
+	var solve func(g [][]byte, curOtherEnd, curChainLen []int) ([][]byte, bool, error)
+	solve = func(g [][]byte, curOtherEnd, curChainLen []int) ([][]byte, bool, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
@@ -369,7 +615,7 @@ func (s *Server) Day9Part2(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 				if g[y][x] != '.' {
 					continue
 				}
-				cands := day9ValidCandidates(g, x, y)
+				cands := day9ValidPart2Candidates(g, curOtherEnd, curChainLen, x, y, totalNonObstructions)
 				if len(cands) == 0 {
 					return nil, false, nil
 				}
@@ -390,11 +636,15 @@ func (s *Server) Day9Part2(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 
 		for _, cand := range bestCands {
 			nextGrid := cloneDay9Grid(g)
-			nextGrid[bestY][bestX] = cand
-			if !propagateDay9Neighbors(nextGrid, bestX, bestY) {
+			nextOtherEnd := cloneDay9Ints(curOtherEnd)
+			nextChainLen := cloneDay9Ints(curChainLen)
+			if !day9PlacePipeOnChain(nextGrid, nextOtherEnd, nextChainLen, bestX, bestY, cand, totalNonObstructions) {
 				continue
 			}
-			solved, ok, err := solve(nextGrid)
+			if !propagateDay9Neighbors(nextGrid, nextOtherEnd, nextChainLen, bestX, bestY, totalNonObstructions) {
+				continue
+			}
+			solved, ok, err := solve(nextGrid, nextOtherEnd, nextChainLen)
 			if err != nil {
 				return nil, false, err
 			}
@@ -406,7 +656,7 @@ func (s *Server) Day9Part2(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 		return nil, false, nil
 	}
 
-	solved, ok, err := solve(grid)
+	solved, ok, err := solve(grid, otherEnd, chainLen)
 	if err != nil {
 		return nil, err
 	}
