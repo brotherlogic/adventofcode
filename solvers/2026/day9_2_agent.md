@@ -9,16 +9,25 @@
 - **Start cell selection:**
   - Scan left-to-right, top-to-bottom (`y` from `0` to `height-1`, `x` from `0` to `width-1`) for the first non-`#` cell `(startX, startY)` and count `totalNonObstructions` (all cells `!= '#'`).
   - If no non-`#` cell exists, return an error (`"no non-obstruction cells found"`).
-- **Phase 2 — Depth-First Search (DFS) trace:**
-  - Follow the circuit starting from `(startX, startY)` along one of its two outgoing pipe directions (`startOutDir`), tracking visited cells in `visited[y][x]`.
-  - If `(startX, startY)` is still `.` after Phase 1, branch over its valid pipe candidates (same 4-neighbor compatibility check as Part 1), trying each candidate and backtracking on failure.
-  - At each trace step `(x, y)` entered from `fromDir` (the side of `(x, y)` facing the previous cell):
-    - If `(x, y)` is out of bounds: return `false` (backtrack).
-    - If `(x, y) == (startX, startY)`: return `true` if and only if the start pipe connects in `fromDir`, `fromDir != startOutDir`, and `visitedCount == totalNonObstructions` (one single complete loop covering every non-`#` square on the board, leaving no `.` tiles); otherwise return `false` (backtrack).
-    - If `visited[y][x]` is true or `grid[y][x] == '#'`: return `false` (backtrack).
-    - If `grid[y][x]` is an already-placed pipe: verify `mask & fromDir != 0` (otherwise return `false`), mark `visited[y][x] = true`, step in `nextDir = mask ^ fromDir` with `visitedCount + 1`, and unmark `visited[y][x] = false` on backtrack.
-    - If `grid[y][x] == '.'`: collect all pipe candidates from `{'F', '7', 'L', 'J', '|', '-'}` matching all 4 orthogonal neighbor constraints (same compatibility rules as Part 1: must connect to adjacent placed pipes pointing into `(x, y)`, must not connect to out-of-bounds, `#`, or adjacent placed pipes not pointing into `(x, y)`). Do not run Part 1 propagation inside DFS. Try each matching candidate in order by placing `grid[y][x] = cand`, marking `visited[y][x] = true`, and stepping in `nextDir = mask ^ fromDir` with `visitedCount + 1`; on failure, restore `grid[y][x] = '.'` and `visited[y][x] = false` and try the next candidate.
-  - If DFS exhausts all possibilities without finding a valid complete circuit, return a descriptive error (`"no valid complete circuit found"`).
+- **Phase 2 — Breadth-First Search (BFS) trace with trace-only fast resolution:**
+  - Maintain a FIFO queue of branching states, each holding `grid`, `visited`, current trace coordinates `(x, y)`, `fromDir`, `visitedCount`, `startOutDir`, and `candidates`.
+  - **Fast-resolution advance** along the circuit trace from `(x, y, fromDir, visitedCount)`:
+    - Repeat:
+      - If `(x, y)` is out of bounds: dead end (discard).
+      - If `(x, y) == (startX, startY)`: complete circuit found if and only if the start pipe connects in `fromDir`, `fromDir != startOutDir`, and `visitedCount == totalNonObstructions` (one single complete loop covering every non-`#` square on the board, leaving no `.` tiles); otherwise dead end (discard).
+      - If `visited[y][x]` is true or `grid[y][x] == '#'`: dead end (discard).
+      - If `grid[y][x]` is an already-placed pipe: verify `mask & fromDir != 0` (otherwise dead end), mark `visited[y][x] = true`, step in `nextDir = mask ^ fromDir`, increment `visitedCount`, and continue.
+      - If `grid[y][x] == '.'`: collect all pipe candidates from `day9ValidCandidates(grid, x, y)` whose mask includes `fromDir` (do not run Part 1 propagation inside BFS):
+        - `0` candidates: dead end (discard).
+        - `1` candidate (certain node): place `grid[y][x] = cand`, mark `visited[y][x] = true`, step in `nextDir = mask ^ fromDir`, increment `visitedCount`, and continue immediately without enqueuing.
+        - `>= 2` candidates: stop advancing and enqueue this branching state at the back of the FIFO queue.
+  - **Initialization from `(startX, startY)`:**
+    - If `(startX, startY)` is already placed, mark `visited[startY][startX] = true`, step along `outDir = day9FirstDir(mask)` with `visitedCount = 1`, and run fast-resolution advance (returning immediately if solved, or enqueuing if a branching state is reached).
+    - If `(startX, startY)` is `.`, for each valid candidate from `day9ValidCandidates(grid, startX, startY)`, clone the grid with a fresh `visited` grid (`visited[startY][startX] = true`), place the candidate, step along `outDir = day9FirstDir(mask)` with `visitedCount = 1`, and run fast-resolution advance (returning immediately if solved, or enqueuing if a branching state is reached).
+  - **BFS loop:**
+    - Pop the front node from the FIFO queue.
+    - For each candidate in `node.candidates`, clone `node.grid` and `node.visited`, place the candidate at `(node.x, node.y)`, mark visited, step along `mask ^ node.fromDir` with `node.visitedCount + 1`, and run fast-resolution advance (returning immediately if solved, or enqueuing if a branching state is reached).
+  - If the queue empties without finding a valid complete circuit, return a descriptive error (`"no valid complete circuit found"`).
 - **Phase 3 — Compute printing cost & output:**
   - Once the first valid complete circuit is found, compute the printing cost of the completed board using the Part 1 formula (`sum of cost * (1 + y + 1000*x)` as `int64`, where `|` = `2`, `-` = `3`, `F` = `5`, `7` = `7`, `L` = `11`, `J` = `13`).
   - Return the total cost in `pb.SolveResponse.BigAnswer` (`int64`).
