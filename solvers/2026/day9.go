@@ -219,6 +219,45 @@ func day9FirstDir(mask uint8) uint8 {
 	return 0
 }
 
+type day9AdvanceStatus uint8
+
+const (
+	day9AdvanceFailed day9AdvanceStatus = iota
+	day9AdvanceSolved
+	day9AdvanceBranch
+)
+
+type day9BFSNode struct {
+	grid         [][]byte
+	visited      [][]bool
+	x            int
+	y            int
+	fromDir      uint8
+	visitedCount int
+	startOutDir  uint8
+	candidates   []byte
+}
+
+// cloneDay9Grid returns a deep copy of a 2D byte grid.
+func cloneDay9Grid(grid [][]byte) [][]byte {
+	cloned := make([][]byte, len(grid))
+	for y, row := range grid {
+		cloned[y] = make([]byte, len(row))
+		copy(cloned[y], row)
+	}
+	return cloned
+}
+
+// cloneDay9Visited returns a deep copy of a 2D visited grid.
+func cloneDay9Visited(visited [][]bool) [][]bool {
+	cloned := make([][]bool, len(visited))
+	for y, row := range visited {
+		cloned[y] = make([]bool, len(row))
+		copy(cloned[y], row)
+	}
+	return cloned
+}
+
 // Day9Part1 fills determinable '.' pipe tiles and returns the total printing cost in microseconds.
 func (s *Server) Day9Part1(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
 	grid, err := parseDay9Grid(req.GetData())
@@ -231,7 +270,7 @@ func (s *Server) Day9Part1(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 	return &pb.SolveResponse{BigAnswer: day9BoardCost(grid)}, nil
 }
 
-// Day9Part2 completes the single circuit across all non-obstruction tiles via DFS and returns its printing cost.
+// Day9Part2 completes the single circuit across all non-obstruction tiles via BFS with fast resolution and returns its printing cost.
 func (s *Server) Day9Part2(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
 	grid, err := parseDay9Grid(req.GetData())
 	if err != nil {
@@ -267,75 +306,126 @@ func (s *Server) Day9Part2(ctx context.Context, req *pb.SolveRequest) (*pb.Solve
 	}
 	visited[startY][startX] = true
 
-	var dfs func(x, y int, fromDir uint8, visitedCount int, startOutDir uint8) bool
-	dfs = func(x, y int, fromDir uint8, visitedCount int, startOutDir uint8) bool {
-		if x < 0 || x >= width || y < 0 || y >= height {
-			return false
-		}
-		if x == startX && y == startY {
-			startMask, ok := day9PipeMask(grid[startY][startX])
-			return ok && (startMask&fromDir != 0) && fromDir != startOutDir && visitedCount == totalNonObstructions
-		}
-		if visited[y][x] || grid[y][x] == '#' {
-			return false
-		}
-
-		if grid[y][x] != '.' {
-			mask, ok := day9PipeMask(grid[y][x])
-			if !ok || mask&fromDir == 0 {
-				return false
+	advance := func(g [][]byte, v [][]bool, x, y int, fromDir uint8, visitedCount int, startOutDir uint8) (day9AdvanceStatus, day9BFSNode) {
+		for {
+			if x < 0 || x >= width || y < 0 || y >= height {
+				return day9AdvanceFailed, day9BFSNode{}
 			}
-			visited[y][x] = true
-			nextDir := mask ^ fromDir
-			nx, ny, opp := day9Step(x, y, nextDir)
-			if dfs(nx, ny, opp, visitedCount+1, startOutDir) {
-				return true
+			if x == startX && y == startY {
+				startMask, ok := day9PipeMask(g[startY][startX])
+				if ok && (startMask&fromDir != 0) && fromDir != startOutDir && visitedCount == totalNonObstructions {
+					return day9AdvanceSolved, day9BFSNode{}
+				}
+				return day9AdvanceFailed, day9BFSNode{}
 			}
-			visited[y][x] = false
-			return false
-		}
+			if v[y][x] || g[y][x] == '#' {
+				return day9AdvanceFailed, day9BFSNode{}
+			}
 
-		for _, cand := range day9ValidCandidates(grid, x, y) {
-			mask, _ := day9PipeMask(cand)
-			if mask&fromDir == 0 {
+			if g[y][x] != '.' {
+				mask, ok := day9PipeMask(g[y][x])
+				if !ok || mask&fromDir == 0 {
+					return day9AdvanceFailed, day9BFSNode{}
+				}
+				v[y][x] = true
+				nextDir := mask ^ fromDir
+				x, y, fromDir = day9Step(x, y, nextDir)
+				visitedCount++
 				continue
 			}
-			grid[y][x] = cand
-			visited[y][x] = true
-			nextDir := mask ^ fromDir
-			nx, ny, opp := day9Step(x, y, nextDir)
-			if dfs(nx, ny, opp, visitedCount+1, startOutDir) {
-				return true
+
+			var matching []byte
+			for _, cand := range day9ValidCandidates(g, x, y) {
+				mask, _ := day9PipeMask(cand)
+				if mask&fromDir != 0 {
+					matching = append(matching, cand)
+				}
 			}
-			visited[y][x] = false
-			grid[y][x] = '.'
+
+			switch len(matching) {
+			case 0:
+				return day9AdvanceFailed, day9BFSNode{}
+			case 1:
+				cand := matching[0]
+				g[y][x] = cand
+				v[y][x] = true
+				mask, _ := day9PipeMask(cand)
+				nextDir := mask ^ fromDir
+				x, y, fromDir = day9Step(x, y, nextDir)
+				visitedCount++
+			default:
+				return day9AdvanceBranch, day9BFSNode{
+					grid:         g,
+					visited:      v,
+					x:            x,
+					y:            y,
+					fromDir:      fromDir,
+					visitedCount: visitedCount,
+					startOutDir:  startOutDir,
+					candidates:   matching,
+				}
+			}
 		}
-		return false
 	}
 
-	solved := false
+	var queue []day9BFSNode
 	if grid[startY][startX] == '.' {
 		for _, cand := range day9ValidCandidates(grid, startX, startY) {
-			grid[startY][startX] = cand
+			g := cloneDay9Grid(grid)
+			v := cloneDay9Visited(visited)
+			g[startY][startX] = cand
 			mask, _ := day9PipeMask(cand)
 			outDir := day9FirstDir(mask)
 			nx, ny, opp := day9Step(startX, startY, outDir)
-			if dfs(nx, ny, opp, 1, outDir) {
-				solved = true
-				break
+			status, nextNode := advance(g, v, nx, ny, opp, 1, outDir)
+			switch status {
+			case day9AdvanceSolved:
+				return &pb.SolveResponse{BigAnswer: day9BoardCost(g)}, nil
+			case day9AdvanceBranch:
+				queue = append(queue, nextNode)
 			}
-			grid[startY][startX] = '.'
 		}
 	} else {
-		mask, _ := day9PipeMask(grid[startY][startX])
-		outDir := day9FirstDir(mask)
-		nx, ny, opp := day9Step(startX, startY, outDir)
-		solved = dfs(nx, ny, opp, 1, outDir)
+		mask, ok := day9PipeMask(grid[startY][startX])
+		if ok {
+			outDir := day9FirstDir(mask)
+			nx, ny, opp := day9Step(startX, startY, outDir)
+			status, nextNode := advance(grid, visited, nx, ny, opp, 1, outDir)
+			switch status {
+			case day9AdvanceSolved:
+				return &pb.SolveResponse{BigAnswer: day9BoardCost(grid)}, nil
+			case day9AdvanceBranch:
+				queue = append(queue, nextNode)
+			}
+		}
 	}
 
-	if !solved {
-		return nil, fmt.Errorf("no valid complete circuit found")
+	for len(queue) > 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+
+		node := queue[0]
+		queue[0] = day9BFSNode{}
+		queue = queue[1:]
+
+		for _, cand := range node.candidates {
+			g := cloneDay9Grid(node.grid)
+			v := cloneDay9Visited(node.visited)
+			g[node.y][node.x] = cand
+			v[node.y][node.x] = true
+			mask, _ := day9PipeMask(cand)
+			nextDir := mask ^ node.fromDir
+			nx, ny, opp := day9Step(node.x, node.y, nextDir)
+			status, nextNode := advance(g, v, nx, ny, opp, node.visitedCount+1, node.startOutDir)
+			switch status {
+			case day9AdvanceSolved:
+				return &pb.SolveResponse{BigAnswer: day9BoardCost(g)}, nil
+			case day9AdvanceBranch:
+				queue = append(queue, nextNode)
+			}
+		}
 	}
 
-	return &pb.SolveResponse{BigAnswer: day9BoardCost(grid)}, nil
+	return nil, fmt.Errorf("no valid complete circuit found")
 }
