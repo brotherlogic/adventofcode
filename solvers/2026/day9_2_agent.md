@@ -9,25 +9,21 @@
 - **Start cell selection:**
   - Scan left-to-right, top-to-bottom (`y` from `0` to `height-1`, `x` from `0` to `width-1`) for the first non-`#` cell `(startX, startY)` and count `totalNonObstructions` (all cells `!= '#'`).
   - If no non-`#` cell exists, return an error (`"no non-obstruction cells found"`).
-- **Phase 2 — Breadth-First Search (BFS) trace with trace-only fast resolution:**
-  - Maintain a FIFO queue of branching states, each holding `grid`, `visited`, current trace coordinates `(x, y)`, `fromDir`, `visitedCount`, `startOutDir`, and `candidates`.
-  - **Fast-resolution advance** along the circuit trace from `(x, y, fromDir, visitedCount)`:
-    - Repeat:
-      - If `(x, y)` is out of bounds: dead end (discard).
-      - If `(x, y) == (startX, startY)`: complete circuit found if and only if the start pipe connects in `fromDir`, `fromDir != startOutDir`, and `visitedCount == totalNonObstructions` (one single complete loop covering every non-`#` square on the board, leaving no `.` tiles); otherwise dead end (discard).
-      - If `visited[y][x]` is true or `grid[y][x] == '#'`: dead end (discard).
-      - If `grid[y][x]` is an already-placed pipe: verify `mask & fromDir != 0` (otherwise dead end), mark `visited[y][x] = true`, step in `nextDir = mask ^ fromDir`, increment `visitedCount`, and continue.
-      - If `grid[y][x] == '.'`: collect all pipe candidates from `day9ValidCandidates(grid, x, y)` whose mask includes `fromDir` (do not run Part 1 propagation inside BFS):
-        - `0` candidates: dead end (discard).
-        - `1` candidate (certain node): place `grid[y][x] = cand`, mark `visited[y][x] = true`, step in `nextDir = mask ^ fromDir`, increment `visitedCount`, and continue immediately without enqueuing.
-        - `>= 2` candidates: stop advancing and enqueue this branching state at the back of the FIFO queue.
-  - **Initialization from `(startX, startY)`:**
-    - If `(startX, startY)` is already placed, mark `visited[startY][startX] = true`, step along `outDir = day9FirstDir(mask)` with `visitedCount = 1`, and run fast-resolution advance (returning immediately if solved, or enqueuing if a branching state is reached).
-    - If `(startX, startY)` is `.`, for each valid candidate from `day9ValidCandidates(grid, startX, startY)`, clone the grid with a fresh `visited` grid (`visited[startY][startX] = true`), place the candidate, step along `outDir = day9FirstDir(mask)` with `visitedCount = 1`, and run fast-resolution advance (returning immediately if solved, or enqueuing if a branching state is reached).
-  - **BFS loop:**
-    - Pop the front node from the FIFO queue.
-    - For each candidate in `node.candidates`, clone `node.grid` and `node.visited`, place the candidate at `(node.x, node.y)`, mark visited, step along `mask ^ node.fromDir` with `node.visitedCount + 1`, and run fast-resolution advance (returning immediately if solved, or enqueuing if a branching state is reached).
-  - If the queue empties without finding a valid complete circuit, return a descriptive error (`"no valid complete circuit found"`).
+- **Phase 2 — Minimum-candidate recursive backtracking with Part 1 neighbor propagation:**
+  - Respect `ctx.Err()` at the start of each recursive step (return the context error if canceled/expired).
+  - Scan all remaining `.` cells on the board in row-major order (`y` from `0` to `height-1`, `x` from `0` to `width-1`):
+    - Compute valid pipe candidates via `day9ValidCandidates(grid, x, y)`.
+    - If any `.` cell has `0` valid candidates: dead end (backtrack immediately).
+    - Select the `.` cell `(bestX, bestY)` with the fewest valid candidates (ties broken by first in row-major `(y, x)` order).
+  - **Completion check (when no `.` cells remain):**
+    - Trace from `(startX, startY)` starting in `startOutDir = day9FirstDir(startMask)` with `visitedCount = 1`, verifying each step is in-bounds, not `#`, connects back in `fromDir`, and has not been visited before.
+    - Accept if and only if the trace returns to `(startX, startY)` with `startMask & fromDir != 0`, `fromDir != startOutDir`, and `visitedCount == totalNonObstructions`. Otherwise backtrack.
+  - **Branching & propagation:**
+    - For each candidate in `bestCandidates` (in `day9PipeCandidates` order: `F`, `7`, `L`, `J`, `|`, `-`):
+      - Clone the grid and place the candidate at `(bestX, bestY)`.
+      - Apply Part 1's recursive neighbor resolution to the 4 orthogonal in-bounds `.` neighbors of `(bestX, bestY)`: for each checked `.` neighbor, compute `day9ValidCandidates`; if `0` candidates, fail and backtrack immediately; if `1` candidate, place it and recursively check its 4 orthogonal in-bounds `.` neighbors; if `>= 2` candidates, leave it `.`.
+      - If propagation succeeds, recurse on the updated grid.
+  - If all branches fail without finding a valid complete circuit, return a descriptive error (`"no valid complete circuit found"`).
 - **Phase 3 — Compute printing cost & output:**
   - Once the first valid complete circuit is found, compute the printing cost of the completed board using the Part 1 formula (`sum of cost * (1 + y + 1000*x)` as `int64`, where `|` = `2`, `-` = `3`, `F` = `5`, `7` = `7`, `L` = `11`, `J` = `13`).
   - Return the total cost in `pb.SolveResponse.BigAnswer` (`int64`).
