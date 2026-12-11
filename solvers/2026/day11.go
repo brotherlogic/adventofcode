@@ -129,3 +129,48 @@ func (s *Server) Day11Part1(ctx context.Context, req *pb.SolveRequest) (*pb.Solv
 
 	return &pb.SolveResponse{BigAnswer: acc}, nil
 }
+
+// Day11Part2 works backwards from 2026 to count all initial acc values that produce 2026.
+func (s *Server) Day11Part2(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
+	instructions, err := parseDay11Instructions(req.GetData())
+	if err != nil {
+		return nil, err
+	}
+
+	possible := map[int64]struct{}{2026: {}}
+	for i := len(instructions) - 1; i >= 0; i-- {
+		inst := instructions[i]
+		next := make(map[int64]struct{}, len(possible))
+		for v := range possible {
+			var prev int64
+			switch inst.op {
+			case day11OpAdd:
+				prev = v - inst.x
+			case day11OpSubFrom:
+				prev = inst.x - v
+			}
+
+			switch inst.cond {
+			case day11CondNone:
+				next[prev] = struct{}{}
+			case day11CondLT:
+				if prev < inst.y {
+					next[prev] = struct{}{}
+				}
+				if !(v < inst.y) {
+					next[v] = struct{}{}
+				}
+			case day11CondGT:
+				if prev > inst.y {
+					next[prev] = struct{}{}
+				}
+				if !(v > inst.y) {
+					next[v] = struct{}{}
+				}
+			}
+		}
+		possible = next
+	}
+
+	return &pb.SolveResponse{BigAnswer: int64(len(possible))}, nil
+}
