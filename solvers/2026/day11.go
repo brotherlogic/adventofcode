@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -130,47 +131,86 @@ func (s *Server) Day11Part1(ctx context.Context, req *pb.SolveRequest) (*pb.Solv
 	return &pb.SolveResponse{BigAnswer: acc}, nil
 }
 
-// Day11Part2 works backwards from 2026 to count all initial acc values that produce 2026.
+type day11Range struct {
+	lo int64
+	hi int64
+}
+
+// mergeDay11Ranges sorts inclusive ranges and merges overlapping or immediately adjacent ranges.
+func mergeDay11Ranges(ranges []day11Range) []day11Range {
+	if len(ranges) <= 1 {
+		return ranges
+	}
+	sort.Slice(ranges, func(i, j int) bool {
+		if ranges[i].lo != ranges[j].lo {
+			return ranges[i].lo < ranges[j].lo
+		}
+		return ranges[i].hi < ranges[j].hi
+	})
+	merged := ranges[:1]
+	for _, r := range ranges[1:] {
+		last := &merged[len(merged)-1]
+		if r.lo <= last.hi || r.lo-1 == last.hi {
+			if r.hi > last.hi {
+				last.hi = r.hi
+			}
+		} else {
+			merged = append(merged, r)
+		}
+	}
+	return merged
+}
+
+// Day11Part2 works backwards from 2026 using merged inclusive ranges to count all valid initial acc values.
 func (s *Server) Day11Part2(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
 	instructions, err := parseDay11Instructions(req.GetData())
 	if err != nil {
 		return nil, err
 	}
 
-	possible := map[int64]struct{}{2026: {}}
+	ranges := []day11Range{{lo: 2026, hi: 2026}}
 	for i := len(instructions) - 1; i >= 0; i-- {
 		inst := instructions[i]
-		next := make(map[int64]struct{}, len(possible))
-		for v := range possible {
-			var prev int64
+		next := make([]day11Range, 0, len(ranges)*2)
+		for _, r := range ranges {
+			var inv day11Range
 			switch inst.op {
 			case day11OpAdd:
-				prev = v - inst.x
+				inv = day11Range{lo: r.lo - inst.x, hi: r.hi - inst.x}
 			case day11OpSubFrom:
-				prev = inst.x - v
+				inv = day11Range{lo: inst.x - r.hi, hi: inst.x - r.lo}
 			}
 
 			switch inst.cond {
 			case day11CondNone:
-				next[prev] = struct{}{}
+				next = append(next, inv)
 			case day11CondLT:
-				if prev < inst.y {
-					next[prev] = struct{}{}
+				takenHi := min(inv.hi, inst.y-1)
+				if inv.lo <= takenHi {
+					next = append(next, day11Range{lo: inv.lo, hi: takenHi})
 				}
-				if !(v < inst.y) {
-					next[v] = struct{}{}
+				notTakenLo := max(r.lo, inst.y)
+				if notTakenLo <= r.hi {
+					next = append(next, day11Range{lo: notTakenLo, hi: r.hi})
 				}
 			case day11CondGT:
-				if prev > inst.y {
-					next[prev] = struct{}{}
+				takenLo := max(inv.lo, inst.y+1)
+				if takenLo <= inv.hi {
+					next = append(next, day11Range{lo: takenLo, hi: inv.hi})
 				}
-				if !(v > inst.y) {
-					next[v] = struct{}{}
+				notTakenHi := min(r.hi, inst.y)
+				if r.lo <= notTakenHi {
+					next = append(next, day11Range{lo: r.lo, hi: notTakenHi})
 				}
 			}
 		}
-		possible = next
+		ranges = mergeDay11Ranges(next)
 	}
 
-	return &pb.SolveResponse{BigAnswer: int64(len(possible))}, nil
+	var total int64
+	for _, r := range ranges {
+		total += r.hi - r.lo + 1
+	}
+
+	return &pb.SolveResponse{BigAnswer: total}, nil
 }
