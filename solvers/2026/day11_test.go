@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	pb "github.com/brotherlogic/adventofcode/proto"
@@ -176,6 +177,16 @@ acc = acc + -359`
 			data:     "acc = 4000 - acc if acc > 2000",
 			expected: 0,
 		},
+		{
+			name:     "partial_range_split_add_lt",
+			data:     "acc = acc + 10 if acc < 2385\nacc = 4769 - acc if acc < 2385\nacc = acc + -359",
+			expected: 3,
+		},
+		{
+			name:     "partial_range_split_sub_from_gt",
+			data:     "acc = 4769 - acc if acc > 2384\nacc = 4769 - acc if acc < 2385\nacc = acc + -359",
+			expected: 2,
+		},
 	}
 
 	server := &Server{}
@@ -212,6 +223,49 @@ acc = acc + -359`
 		t.Run("invalid_"+tc.name, func(t *testing.T) {
 			if _, err := server.Day11Part2(context.Background(), &pb.SolveRequest{Data: tc.data}); err == nil {
 				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}
+
+func TestMergeDay11Ranges(t *testing.T) {
+	tests := []struct {
+		name string
+		in   []day11Range
+		want []day11Range
+	}{
+		{
+			name: "empty",
+			in:   nil,
+			want: nil,
+		},
+		{
+			name: "single",
+			in:   []day11Range{{lo: 2026, hi: 2026}},
+			want: []day11Range{{lo: 2026, hi: 2026}},
+		},
+		{
+			name: "unsorted_overlapping_contained_adjacent_disjoint",
+			in: []day11Range{
+				{lo: 10, hi: 12},
+				{lo: 1, hi: 3},
+				{lo: 4, hi: 5},
+				{lo: 2, hi: 6},
+				{lo: 12, hi: 15},
+			},
+			want: []day11Range{
+				{lo: 1, hi: 6},
+				{lo: 10, hi: 15},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			in := slices.Clone(tc.in)
+			got := mergeDay11Ranges(in)
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
 	}
