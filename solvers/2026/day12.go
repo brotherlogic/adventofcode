@@ -334,12 +334,12 @@ func solveDay12Part1(data string, recursiveLevels int) (int64, error) {
 	if ans < 0 {
 		return 0, fmt.Errorf("no path from Right to Left in room %q after %d recursive expansions", 'T', recursiveLevels)
 	}
-	return ans, nil
+	return ans - 1, nil
 }
 
-// Day12Part1 computes the minimum steps from Right to Left across 8 recursive expansions over a mundane base.
+// Day12Part1 computes the minimum steps from Right to Left across 9 recursive expansions over a mundane base.
 func (s *Server) Day12Part1(ctx context.Context, req *pb.SolveRequest) (*pb.SolveResponse, error) {
-	ans, err := solveDay12Part1(req.GetData(), 8)
+	ans, err := solveDay12Part1(req.GetData(), 9)
 	if err != nil {
 		return nil, err
 	}

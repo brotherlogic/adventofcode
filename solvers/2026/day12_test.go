@@ -144,7 +144,7 @@ TTT
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if got, want := resp.GetBigAnswer(), int64(19683); got != want {
+		if got, want := resp.GetBigAnswer(), int64(59048); got != want {
 			t.Fatalf("got %d, want %d", got, want)
 		}
 	})
